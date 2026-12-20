@@ -1,0 +1,102 @@
+[
+  {
+    "id": "business-website-basic",
+    "request": "Build a business website for my consultancy.",
+    "expected_missing": ["website_page_structure", "website_content_owner"]
+  },
+  {
+    "id": "ecommerce-minimal",
+    "request": "Build an e-commerce website.",
+    "expected_missing": ["product_catalogue", "payment_arrangements", "delivery_arrangements", "order_management"]
+  },
+  {
+    "id": "personal-portfolio",
+    "request": "Create a personal portfolio website.",
+    "expected_missing": ["featured_work"]
+  },
+  {
+    "id": "landing-product-no-goal",
+    "request": "Create a landing page for our new product.",
+    "expected_missing": ["conversion_goal", "landing_audience"]
+  },
+  {
+    "id": "mobile-expense-app",
+    "request": "Build a mobile app for tracking personal expenses.",
+    "expected_missing": ["mobile_platforms"]
+  },
+  {
+    "id": "notification-feature",
+    "request": "Add email notifications to our booking system.",
+    "expected_missing": ["notification_triggers"]
+  },
+  {
+    "id": "logo-delivery-spec",
+    "request": "Design a logo for a local bakery.",
+    "expected_missing": ["design_output_specification"]
+  },
+  {
+    "id": "relative-deadline-website",
+    "request": "Build a website ASAP.",
+    "expected_missing": ["website_page_structure", "website_content_owner"]
+  },
+  {
+    "id": "website-responsibilities-defined",
+    "request": "Create a six-page website; we will provide all copy and images.",
+    "expected_missing": []
+  },
+  {
+    "id": "conflicting-page-counts",
+    "request": "The website should have three pages. The final website must have five pages.",
+    "expected_missing": ["website_content_owner"]
+  },
+  {
+    "id": "ecommerce-partial-scope",
+    "request": "Build an online shop with a product catalogue and checkout.",
+    "expected_missing": ["delivery_arrangements", "order_management"]
+  },
+  {
+    "id": "landing-defined-audience-and-goal",
+    "request": "Create a landing page for teachers to download the lesson plan.",
+    "expected_missing": []
+  },
+  {
+    "id": "mobile-platforms-defined",
+    "request": "Build an iOS and Android fitness app to track workouts.",
+    "expected_missing": []
+  },
+  {
+    "id": "notification-trigger-defined",
+    "request": "Send an email notification when a booking is confirmed.",
+    "expected_missing": []
+  },
+  {
+    "id": "poster-output-spec",
+    "request": "Design a poster for a community event.",
+    "expected_missing": ["design_output_specification"]
+  },
+  {
+    "id": "ecommerce-decisions-addressed",
+    "request": "Build a store with 50 products, cash on delivery, shipping, and order tracking.",
+    "expected_missing": []
+  },
+  {
+    "id": "appointment-booking-website",
+    "request": "Create a website for booking appointments.",
+    "expected_missing": ["website_page_structure", "website_content_owner", "booking_availability"]
+  },
+  {
+    "id": "medicine-reminder-app",
+    "request": "Build a mobile app for medicine reminders.",
+    "expected_missing": ["mobile_platforms"]
+  },
+  {
+    "id": "dashboard-redesign",
+    "request": "Redesign the user interface of our SaaS dashboard.",
+    "expected_missing": ["interface_design_direction"]
+  },
+  {
+    "id": "course-landing-page",
+    "request": "Create a landing page for our online course.",
+    "expected_missing": ["conversion_goal", "landing_audience"]
+  }
+]

@@ -1,0 +1,251 @@
+{
+  "cases": 20,
+  "predicted_missing": 25,
+  "true_positive": 25,
+  "false_positive": 0,
+  "false_negative": 0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "details": [
+    {
+      "id": "business-website-basic",
+      "predicted": [
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "expected": [
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "ecommerce-minimal",
+      "predicted": [
+        "delivery_arrangements",
+        "order_management",
+        "payment_arrangements",
+        "product_catalogue"
+      ],
+      "expected": [
+        "delivery_arrangements",
+        "order_management",
+        "payment_arrangements",
+        "product_catalogue"
+      ],
+      "tp": 4,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "personal-portfolio",
+      "predicted": [
+        "featured_work"
+      ],
+      "expected": [
+        "featured_work"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "landing-product-no-goal",
+      "predicted": [
+        "conversion_goal",
+        "landing_audience"
+      ],
+      "expected": [
+        "conversion_goal",
+        "landing_audience"
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "mobile-expense-app",
+      "predicted": [
+        "mobile_platforms"
+      ],
+      "expected": [
+        "mobile_platforms"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "notification-feature",
+      "predicted": [
+        "notification_triggers"
+      ],
+      "expected": [
+        "notification_triggers"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "logo-delivery-spec",
+      "predicted": [
+        "design_output_specification"
+      ],
+      "expected": [
+        "design_output_specification"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "relative-deadline-website",
+      "predicted": [
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "expected": [
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "website-responsibilities-defined",
+      "predicted": [],
+      "expected": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "conflicting-page-counts",
+      "predicted": [
+        "website_content_owner"
+      ],
+      "expected": [
+        "website_content_owner"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "ecommerce-partial-scope",
+      "predicted": [
+        "delivery_arrangements",
+        "order_management"
+      ],
+      "expected": [
+        "delivery_arrangements",
+        "order_management"
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "landing-defined-audience-and-goal",
+      "predicted": [],
+      "expected": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "mobile-platforms-defined",
+      "predicted": [],
+      "expected": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "notification-trigger-defined",
+      "predicted": [],
+      "expected": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "poster-output-spec",
+      "predicted": [
+        "design_output_specification"
+      ],
+      "expected": [
+        "design_output_specification"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "ecommerce-decisions-addressed",
+      "predicted": [],
+      "expected": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "appointment-booking-website",
+      "predicted": [
+        "booking_availability",
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "expected": [
+        "booking_availability",
+        "website_content_owner",
+        "website_page_structure"
+      ],
+      "tp": 3,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "medicine-reminder-app",
+      "predicted": [
+        "mobile_platforms"
+      ],
+      "expected": [
+        "mobile_platforms"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "dashboard-redesign",
+      "predicted": [
+        "interface_design_direction"
+      ],
+      "expected": [
+        "interface_design_direction"
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "id": "course-landing-page",
+      "predicted": [
+        "conversion_goal",
+        "landing_audience"
+      ],
+      "expected": [
+        "conversion_goal",
+        "landing_audience"
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    }
+  ]
+}

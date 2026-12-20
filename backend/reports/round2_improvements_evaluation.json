@@ -1,0 +1,39 @@
+{
+  "evaluation_scope": "20 manually annotated synthetic requests plus two integrated source-grounded examples; fake AI provider only",
+  "missing_detection": {
+    "request_cases": 20,
+    "predicted_missing": 25,
+    "true_positive": 25,
+    "false_positive": 0,
+    "false_negative": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "precision_target": 0.9,
+    "target_met_on_this_curated_set": true
+  },
+  "evidence_integrity": {
+    "accepted_quotation_spans_checked": 10,
+    "accepted_quotation_spans_matching_source": 10,
+    "source_span_match_rate": 1.0,
+    "invalid_quotation_or_span_cases": 2,
+    "invented_quotation_rejected": true,
+    "invalid_source_position_rejected": true,
+    "missing_findings_checked": 26,
+    "missing_findings_with_null_evidence_and_decision": 26,
+    "missing_evidence_failures": 0
+  },
+  "question_system": {
+    "question_references_checked": 31,
+    "valid_unresolved_finding_references": 31,
+    "invalid_references": 0,
+    "questions_matching_approved_templates": 31,
+    "unsupported_question_phrasings": 0,
+    "priority_scores_consistent": 31,
+    "priority_score_inconsistencies": 0
+  },
+  "checklist": {
+    "checklist_references_checked": 4,
+    "valid_confirmed_deliverable_references": 4,
+    "invalid_references": 0
+  }
+}

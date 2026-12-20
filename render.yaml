@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: briefready
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AI_PROVIDER
+        value: openai
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
+      - key: AI_TIMEOUT_SECONDS
+        value: "35"
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: "7000"
+      - key: AI_VALIDATION_RETRIES
+        value: "1"
+      - key: MAX_REQUEST_LENGTH
+        value: "12000"
+      - key: CORS_ORIGINS
+        value: ""
