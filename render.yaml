@@ -11,11 +11,11 @@ services:
       - key: APP_ENV
         value: production
       - key: AI_PROVIDER
-        value: openai
-      - key: OPENAI_API_KEY
+        value: gemini
+      - key: GEMINI_API_KEY
         sync: false
-      - key: OPENAI_MODEL
-        value: gpt-6-luna
+      - key: GEMINI_MODEL
+        value: gemini-heliumuna
       - key: AI_TIMEOUT_SECONDS
         value: "35"
       - key: AI_MAX_OUTPUT_TOKENS
