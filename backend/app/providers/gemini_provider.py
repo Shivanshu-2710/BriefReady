@@ -101,6 +101,9 @@ class GeminiProvider:
                     response_schema=make_gemini_schema(AIAnalysisDraft),
                     max_output_tokens=self.settings.ai_max_output_tokens,
                     temperature=0.1,
+                    thinking_config=types.ThinkingConfig(
+                        thinking_level=types.ThinkingLevel.MINIMAL
+                    ),
                 ),
             )
         
