@@ -174,8 +174,16 @@ def detect_contextual_missing_decisions(request_text: str) -> list[MissingDecisi
                 "The landing page's main action determines its content hierarchy and interaction design.",
                 "What is the main action you want visitors to take on this page?",
             ))
-        if not _has(text, (r"\btarget\s+audience\b", r"\bintended\s+audience\b", r"\bfor\s+(?:teachers|students|parents|developers|businesses|freelancers|customers|users|founders|designers)\b", r"\baimed\s+at\b")):
-            results.append(_candidate(
+            if not _has(text, (
+                r"\btarget\s+audience\b",
+                r"\bintended\s+audience\b",
+                r"\bfor\s+(?:teachers|students|parents|developers|businesses|freelancers|customers|users|founders|designers|people|beginners|athletes)\b",
+                r"\baimed\s+at\b",
+                r"\bfor\s+people\s+who\b",
+                r"\bpeople\s+who\s+(?:want|need|are|wish)\b",
+                r"\btarget(?:ing|s)?\s+\w+",
+            )):
+                results.append(_candidate(
                 "landing_audience", RequirementCategory.CONTENT,
                 "The intended landing-page audience is not specified.",
                 "Who is the landing page intended to reach?",

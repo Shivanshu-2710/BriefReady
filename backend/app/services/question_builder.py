@@ -100,8 +100,8 @@ def _question_for(finding: RequirementFinding, overrides: dict[str, str]) -> str
             "performance", "browser", "breakpoint", "device compatibility",
         )):
             return (
-                "Are there specific browser compatibility or performance "
-                "expectations for mobile phones and desktops?"
+                "Do you have any preferred visual references, colour palettes, "
+                "typography, or example websites that communicate the clean and modern style you want?"
             )
 
         if any(term in source_text for term in (
