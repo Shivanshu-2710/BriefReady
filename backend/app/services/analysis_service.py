@@ -161,14 +161,60 @@ class AnalysisService:
             for evidence in conflict.evidence
         }
 
-        if conflict_spans:
-            # The category assigned by the AI is not reliable enough to identify
-            # duplicate page-count findings. Match by page-related wording and
-            # overlapping source evidence instead.
-            page_reference_pattern = re.compile(
-                r"\bpages?\b|\bpage\s+count\b",
+        if conflicts:
+            number_words = {
+                "one": 1,
+                "two": 2,
+                "three": 3,
+                "four": 4,
+                "five": 5,
+                "six": 6,
+                "seven": 7,
+                "eight": 8,
+                "nine": 9,
+                "ten": 10,
+                "eleven": 11,
+                "twelve": 12,
+                "thirteen": 13,
+                "fourteen": 14,
+                "fifteen": 15,
+                "sixteen": 16,
+                "seventeen": 17,
+                "eighteen": 18,
+                "nineteen": 19,
+                "twenty": 20,
+            }
+
+            page_count_pattern = re.compile(
+                r"\b(?P<number>\d+|one|two|three|four|five|six|seven|"
+                r"eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+                r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty)"
+                r"\s*(?:-\s*)?pages?\b",
                 re.IGNORECASE,
             )
+
+            def extract_page_count_values(text: str) -> set[int]:
+                values: set[int] = set()
+
+                for match in page_count_pattern.finditer(text):
+                    raw_number = match.group("number").casefold()
+
+                    if raw_number.isdigit():
+                        values.add(int(raw_number))
+                    else:
+                        values.add(number_words[raw_number])
+
+                return values
+
+            # Use the conflict detector's actual page counts as the source of truth.
+            # AI evidence spans may cover a whole sentence rather than the short
+            # "4 pages" / "6 pages" spans returned by the deterministic detector.
+            conflicting_page_counts = {
+                value
+                for conflict in conflicts
+                for evidence in conflict.evidence
+                for value in extract_page_count_values(evidence.quote)
+            }
 
             def is_duplicate_page_count_finding(
                 finding: RequirementFinding,
@@ -179,6 +225,20 @@ class AnalysisService:
                 ):
                     return False
 
+                finding_text = " ".join([
+                    finding.requirement_description,
+                    finding.evidence_quote or "",
+                ])
+
+                finding_page_counts = extract_page_count_values(finding_text)
+
+                # A finding is a duplicate when it refers to one of the
+                # contradictory page counts, even if its source positions differ.
+                if finding_page_counts.intersection(conflicting_page_counts):
+                    return True
+
+                # Retain the source-overlap check as a fallback for findings
+                # whose wording does not repeat the numeric page count.
                 if finding.source_start is None or finding.source_end is None:
                     return False
 
@@ -188,15 +248,10 @@ class AnalysisService:
                     for conflict_start, conflict_end in conflict_spans
                 )
 
-                if not overlaps_conflict:
-                    return False
-
-                finding_text = " ".join([
-                    finding.requirement_description,
-                    finding.evidence_quote or "",
-                ])
-
-                return bool(page_reference_pattern.search(finding_text))
+                return (
+                    overlaps_conflict
+                    and bool(re.search(r"\bpages?\b|\bpage\s+count\b", finding_text, re.IGNORECASE))
+                )
 
             # Remove individual AI findings representing either side of a
             # detected page-count contradiction. The composite conflict below
