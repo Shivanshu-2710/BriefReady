@@ -162,9 +162,9 @@ class AnalysisService:
         }
 
         if conflict_spans:
-            # Remove individual findings that represent one side of a page-count
-            # contradiction. The composite conflict below represents the decision
-            # as a whole and should generate only one clarification question.
+            # The category assigned by the AI is not reliable enough to identify
+            # duplicate page-count findings. Match by page-related wording and
+            # overlapping source evidence instead.
             page_reference_pattern = re.compile(
                 r"\bpages?\b|\bpage\s+count\b",
                 re.IGNORECASE,
@@ -173,10 +173,10 @@ class AnalysisService:
             def is_duplicate_page_count_finding(
                 finding: RequirementFinding,
             ) -> bool:
-                if finding.status != FindingStatus.UNCLEAR:
-                    return False
-
-                if finding.category != RequirementCategory.DELIVERABLES:
+                if finding.status not in (
+                    FindingStatus.CONFIRMED,
+                    FindingStatus.UNCLEAR,
+                ):
                     return False
 
                 if finding.source_start is None or finding.source_end is None:
@@ -198,26 +198,13 @@ class AnalysisService:
 
                 return bool(page_reference_pattern.search(finding_text))
 
-            # A conflicting page count must not remain represented as separate
-            # confirmed or unclear facts. The composite Unclear finding retains
-            # every conflicting source phrase.
+            # Remove individual AI findings representing either side of a
+            # detected page-count contradiction. The composite conflict below
+            # preserves all conflicting quotations and generates one question.
             findings = [
                 finding
                 for finding in findings
-                if not (
-                    (
-                        finding.category == RequirementCategory.DELIVERABLES
-                        and finding.status == FindingStatus.CONFIRMED
-                        and finding.source_start is not None
-                        and finding.source_end is not None
-                        and any(
-                            finding.source_start < conflict_end
-                            and finding.source_end > conflict_start
-                            for conflict_start, conflict_end in conflict_spans
-                        )
-                    )
-                    or is_duplicate_page_count_finding(finding)
-                )
+                if not is_duplicate_page_count_finding(finding)
             ]
 
         relationships: list[RequirementRelationship] = []

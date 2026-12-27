@@ -1,9 +1,11 @@
+
 from __future__ import annotations
 
 import pytest
 
 from app.core.errors import DraftValidationError
-from app.schemas.analysis import ClarificationQuestion, RequirementFinding
+from app.schemas.ai import AIAnalysisDraft, AIRequirementFinding
+from app.schemas.analysis import RequirementFinding
 from app.schemas.common import FindingStatus, RequirementCategory
 from app.services.analysis_service import AnalysisService
 from app.services.brief_builder import build_brief, build_checklist
@@ -21,27 +23,6 @@ class StaticProvider:
 
     async def aclose(self):
         return None
-
-
-@pytest.mark.asyncio
-async def test_conflicting_page_counts_become_one_unclear_finding_with_two_quotes() -> None:
-    request = "The website should have three pages. The final website must have five pages."
-    conflicts = detect_page_count_conflicts(request)
-    assert len(conflicts) == 1
-    assert [item.quote for item in conflicts[0].evidence] == ["three pages", "five pages"]
-
-    from app.schemas.ai import AIAnalysisDraft
-
-    draft = AIAnalysisDraft(findings=[], vague_expressions=[], clarification_questions=[])
-    # The conflict resolver creates a single Unclear finding and retains both exact citations.
-    response = await AnalysisService(StaticProvider(draft)).analyze(request)
-    conflict = next(item for item in response.findings if item.finding_id == "CONFLICT-001")
-    assert conflict.status == FindingStatus.UNCLEAR
-    assert conflict.evidence_quote == "three pages"
-    assert [item.quote for item in conflict.additional_evidence] == ["five pages"]
-    assert request[conflict.source_start:conflict.source_end] == conflict.evidence_quote
-    assert request[conflict.additional_evidence[0].source_start:conflict.additional_evidence[0].source_end] == "five pages"
-    assert response.evidence_validation.conflicts_detected == 1
 
 
 def _finding(
@@ -69,6 +50,98 @@ def _finding(
     )
 
 
+@pytest.mark.asyncio
+async def test_conflicting_page_counts_become_one_unclear_finding_with_two_quotes() -> None:
+    request = "The website should have three pages. The final website must have five pages."
+    conflicts = detect_page_count_conflicts(request)
+    assert len(conflicts) == 1
+    assert [item.quote for item in conflicts[0].evidence] == ["three pages", "five pages"]
+
+    draft = AIAnalysisDraft(findings=[], vague_expressions=[], clarification_questions=[])
+    response = await AnalysisService(StaticProvider(draft)).analyze(request)
+
+    conflict = next(item for item in response.findings if item.finding_id == "CONFLICT-001")
+    assert conflict.status == FindingStatus.UNCLEAR
+    assert conflict.evidence_quote == "three pages"
+    assert [item.quote for item in conflict.additional_evidence] == ["five pages"]
+    assert request[conflict.source_start:conflict.source_end] == conflict.evidence_quote
+    assert request[
+        conflict.additional_evidence[0].source_start:
+        conflict.additional_evidence[0].source_end
+    ] == "five pages"
+    assert response.evidence_validation.conflicts_detected == 1
+
+
+@pytest.mark.asyncio
+async def test_page_count_conflict_absorbs_duplicate_constraint_findings() -> None:
+    request = (
+        "The website must have exactly 4 pages. "
+        "The website must have exactly 6 pages."
+    )
+
+    conflicts = detect_page_count_conflicts(request)
+    assert len(conflicts) == 1
+
+    first_evidence, second_evidence = conflicts[0].evidence
+
+    draft = AIAnalysisDraft(
+        findings=[
+            AIRequirementFinding(
+                finding_id="REQ-002",
+                status=FindingStatus.UNCLEAR,
+                category=RequirementCategory.CONSTRAINTS,
+                requirement_description=first_evidence.quote,
+                evidence_quote=first_evidence.quote,
+                source_start=first_evidence.start,
+                source_end=first_evidence.end,
+                explanation="The page count needs clarification.",
+                unanswered_decision="Should the website have four pages?",
+                relevance_reason="Page count affects website scope.",
+            ),
+            AIRequirementFinding(
+                finding_id="REQ-003",
+                status=FindingStatus.UNCLEAR,
+                category=RequirementCategory.CONSTRAINTS,
+                requirement_description=second_evidence.quote,
+                evidence_quote=second_evidence.quote,
+                source_start=second_evidence.start,
+                source_end=second_evidence.end,
+                explanation="The page count needs clarification.",
+                unanswered_decision="Should the website have six pages?",
+                relevance_reason="Page count affects website scope.",
+            ),
+        ],
+        vague_expressions=[],
+        clarification_questions=[],
+    )
+    response = await AnalysisService(StaticProvider(draft)).analyze(request)
+
+    page_count_findings = [
+        finding
+        for finding in response.findings
+        if "page" in finding.requirement_description.lower()
+    ]
+
+    assert len(page_count_findings) == 1
+    assert page_count_findings[0].finding_id == "CONFLICT-001"
+    assert page_count_findings[0].status == FindingStatus.UNCLEAR
+
+    conflict = page_count_findings[0]
+    assert conflict.evidence_quote == first_evidence.quote
+    assert [item.quote for item in conflict.additional_evidence] == [
+        second_evidence.quote
+    ]
+
+    page_count_questions = [
+        question
+        for question in response.clarification_questions
+        if "page" in question.question_text.lower()
+    ]
+
+    assert len(page_count_questions) == 1
+    assert page_count_questions[0].related_finding_id == "CONFLICT-001"
+
+
 def test_question_priority_has_explainable_factor_scores_and_stable_order() -> None:
     findings = [
         _finding("D1", FindingStatus.MISSING, RequirementCategory.DATES_DEADLINES, "Date missing", None, None, None, "What date?"),
@@ -87,7 +160,6 @@ def test_question_priority_has_explainable_factor_scores_and_stable_order() -> N
 
 
 def test_generated_output_validator_rejects_broken_question_reference() -> None:
-    request = "Build a one-page website."
     finding = _finding(
         "REQ-001", FindingStatus.CONFIRMED, RequirementCategory.DELIVERABLES,
         "A one-page website is requested.", "one-page website", 8, 25,
@@ -105,13 +177,12 @@ def test_generated_output_validator_rejects_broken_question_reference() -> None:
 
 
 def test_generated_output_validator_rejects_non_deliverable_checklist_reference() -> None:
+    from app.schemas.analysis import ChecklistItem
+
     deliverable = _finding(
         "REQ-001", FindingStatus.CONFIRMED, RequirementCategory.FEATURES,
         "Search is requested.", "search", 0, 6,
     )
-    checklist = build_checklist([deliverable])
-    # A forged checklist entry must fail even if its referenced finding exists and is Confirmed.
-    from app.schemas.analysis import ChecklistItem
     checklist = [ChecklistItem(
         item_id="DEL-001", deliverable_text="Search", source_finding_id="REQ-001",
         source_quote="search", completed=False,
@@ -145,14 +216,10 @@ def test_generated_output_validator_requires_one_question_for_each_unresolved_fi
 
 
 def test_page_count_options_are_not_reported_as_conflicts() -> None:
-    from app.services.contextual_analysis import detect_page_count_conflicts
-
     assert detect_page_count_conflicts("The website can have three or five pages.") == []
 
 
 def test_page_count_conflict_keeps_all_source_phrases() -> None:
-    from app.services.contextual_analysis import detect_page_count_conflicts
-
     conflicts = detect_page_count_conflicts(
         "The site needs three pages initially. The final site must have five pages."
     )
@@ -161,7 +228,5 @@ def test_page_count_conflict_keeps_all_source_phrases() -> None:
 
 
 def test_distinct_page_count_targets_are_not_reported_as_a_conflict() -> None:
-    from app.services.contextual_analysis import detect_page_count_conflicts
-
     request = "The website should have three pages. The brochure should have five pages."
     assert detect_page_count_conflicts(request) == []
