@@ -1,3 +1,4 @@
+
 export type FindingStatus = 'CONFIRMED' | 'UNCLEAR' | 'MISSING';
 
 export type RequirementCategory =
@@ -13,6 +14,8 @@ export type RequirementCategory =
 export type QuestionPriority = 'CRITICAL' | 'HIGH' | 'NORMAL';
 export type SectionStatus = 'CONFIRMED' | 'TO_BE_CONFIRMED' | 'UNRESOLVED' | 'NONE';
 
+export type RelationshipType = 'CONFLICT' | 'DEPENDENCY';
+
 export interface AnalysisRequest {
   request_text: string;
 }
@@ -21,6 +24,18 @@ export interface SourceEvidence {
   quote: string;
   source_start: number;
   source_end: number;
+}
+
+export interface RequirementRelationship {
+  relationship_id: string;
+  relationship_type: RelationshipType;
+  description: string;
+  explanation: string;
+  evidence: SourceEvidence[];
+  prerequisite: string | null;
+  dependent: string | null;
+  related_finding_ids: string[];
+  clarification_question: string | null;
 }
 
 export interface RequirementFinding {
@@ -115,6 +130,7 @@ export interface AnalysisResponse {
   analysis_id: string;
   original_request: string;
   findings: RequirementFinding[];
+  relationships: RequirementRelationship[];
   vague_expressions: VagueExpression[];
   brief: GeneratedBrief;
   deliverables_checklist: ChecklistItem[];

@@ -1,4 +1,7 @@
+
 """Public API request and response contracts."""
+
+from typing import Literal
 
 from pydantic import Field, field_validator
 
@@ -28,6 +31,18 @@ class SourceEvidence(StrictModel):
     quote: str
     source_start: int
     source_end: int
+
+
+class RequirementRelationship(StrictModel):
+    relationship_id: str
+    relationship_type: Literal["CONFLICT", "DEPENDENCY"]
+    description: str
+    explanation: str
+    evidence: list[SourceEvidence] = Field(default_factory=list)
+    prerequisite: str | None = None
+    dependent: str | None = None
+    related_finding_ids: list[str] = Field(default_factory=list)
+    clarification_question: str | None = None
 
 
 class RequirementFinding(StrictModel):
@@ -122,6 +137,7 @@ class AnalysisResponse(StrictModel):
     analysis_id: str
     original_request: str
     findings: list[RequirementFinding]
+    relationships: list[RequirementRelationship] = Field(default_factory=list)
     vague_expressions: list[VagueExpression]
     brief: GeneratedBrief
     deliverables_checklist: list[ChecklistItem]

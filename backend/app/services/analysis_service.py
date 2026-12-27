@@ -1,11 +1,12 @@
+
 """Orchestrate extraction, contextual enrichment, validation and output assembly."""
 
 from __future__ import annotations
+
+import logging
 import re
 import uuid
-import logging
 
-logger = logging.getLogger(__name__)
 from app.core.errors import (
     DraftValidationError,
     InvalidModelOutputError,
@@ -17,6 +18,7 @@ from app.schemas.analysis import (
     AnalysisResponse,
     EvidenceValidationSummary,
     RequirementFinding,
+    RequirementRelationship,
     SourceEvidence,
     VagueExpression,
 )
@@ -26,14 +28,17 @@ from app.services.contextual_analysis import (
     detect_contextual_missing_decisions,
     detect_page_count_conflicts,
     detect_relative_deadlines,
+    detect_requirement_dependencies,
 )
 from app.services.evidence_validator import (
+    repair_evidence_positions,
     validate_draft,
     validate_evidence_span,
-    repair_evidence_positions,
 )
 from app.services.output_validator import validate_generated_outputs
 from app.services.question_builder import build_questions
+
+logger = logging.getLogger(__name__)
 
 
 class AnalysisService:
@@ -147,12 +152,15 @@ class AnalysisService:
                     requires_human_review=True,
                 )
             )
+
+        # Detect explicit page-count contradictions.
         conflicts = detect_page_count_conflicts(request_text)
         conflict_spans = {
             (evidence.start, evidence.end)
             for conflict in conflicts
             for evidence in conflict.evidence
         }
+
         if conflict_spans:
             # A conflicting page count must not remain represented as a separate confirmed
             # fact. The composite Unclear finding retains every conflicting source phrase.
@@ -163,16 +171,21 @@ class AnalysisService:
                     and finding.source_start is not None
                     and finding.source_end is not None
                     and any(
-                        finding.source_start < conflict_end and finding.source_end > conflict_start
+                        finding.source_start < conflict_end
+                        and finding.source_end > conflict_start
                         for conflict_start, conflict_end in conflict_spans
                     )
                 )
             ]
 
+        relationships: list[RequirementRelationship] = []
+
         for conflict_index, conflict in enumerate(conflicts, start=1):
             first, *additional = conflict.evidence
+            finding_id = f"CONFLICT-{conflict_index:03d}"
+
             findings.append(RequirementFinding(
-                finding_id=f"CONFLICT-{conflict_index:03d}",
+                finding_id=finding_id,
                 requirement_description=conflict.description,
                 category=conflict.category,
                 status=FindingStatus.UNCLEAR,
@@ -180,7 +193,11 @@ class AnalysisService:
                 source_start=first.start,
                 source_end=first.end,
                 additional_evidence=[
-                    SourceEvidence(quote=item.quote, source_start=item.start, source_end=item.end)
+                    SourceEvidence(
+                        quote=item.quote,
+                        source_start=item.start,
+                        source_end=item.end,
+                    )
                     for item in additional
                 ],
                 explanation=conflict.explanation,
@@ -188,6 +205,63 @@ class AnalysisService:
                 relevance_reason=conflict.relevance_reason,
                 evidence_validated=True,
                 requires_human_review=True,
+            ))
+
+            relationships.append(RequirementRelationship(
+                relationship_id=f"CONFLICT-{conflict_index:03d}",
+                relationship_type="CONFLICT",
+                description=conflict.description,
+                explanation=conflict.explanation,
+                evidence=[
+                    SourceEvidence(
+                        quote=item.quote,
+                        source_start=item.start,
+                        source_end=item.end,
+                    )
+                    for item in conflict.evidence
+                ],
+                related_finding_ids=[finding_id],
+                clarification_question=conflict.unanswered_decision,
+            ))
+
+        # Detect dependencies only when the original request explicitly states them.
+        dependencies = detect_requirement_dependencies(request_text)
+
+        for dependency_index, dependency in enumerate(dependencies, start=1):
+            evidence = dependency.evidence
+
+            # Link a dependency to existing findings only when their source evidence
+            # overlaps the dependency sentence. Do not invent a relationship to an
+            # unrelated finding.
+            related_finding_ids = [
+                finding.finding_id
+                for finding in findings
+                if (
+                    finding.source_start is not None
+                    and finding.source_end is not None
+                    and finding.source_start < evidence.end
+                    and finding.source_end > evidence.start
+                )
+            ]
+
+            relationships.append(RequirementRelationship(
+                relationship_id=f"DEPENDENCY-{dependency_index:03d}",
+                relationship_type="DEPENDENCY",
+                description=(
+                    f"{dependency.dependent} depends on {dependency.prerequisite}."
+                ),
+                explanation=dependency.explanation,
+                evidence=[
+                    SourceEvidence(
+                        quote=evidence.quote,
+                        source_start=evidence.start,
+                        source_end=evidence.end,
+                    )
+                ],
+                prerequisite=dependency.prerequisite,
+                dependent=dependency.dependent,
+                related_finding_ids=related_finding_ids,
+                clarification_question=None,
             ))
 
         # Relative urgency words are explicitly mentioned, so represent them as Unclear
@@ -202,8 +276,13 @@ class AnalysisService:
                 and item.source_end is not None
             )
         ]
+
         relative_deadline_vague: list[VagueExpression] = []
-        for deadline_index, evidence in enumerate(detect_relative_deadlines(request_text), start=1):
+
+        for deadline_index, evidence in enumerate(
+            detect_relative_deadlines(request_text),
+            start=1,
+        ):
             matching_candidates = [
                 item
                 for item in existing_unclear_findings
@@ -221,22 +300,33 @@ class AnalysisService:
                 if matching_candidates
                 else None
             )
+
             if matching is None:
                 matching = RequirementFinding(
                     finding_id=f"RELATIVE-DATE-{deadline_index:03d}",
-                    requirement_description=f"The timing phrase '{evidence.quote}' does not specify a calendar date.",
+                    requirement_description=(
+                        f"The timing phrase '{evidence.quote}' does not specify a calendar date."
+                    ),
                     category=RequirementCategory.DATES_DEADLINES,
                     status=FindingStatus.UNCLEAR,
                     evidence_quote=evidence.quote,
                     source_start=evidence.start,
                     source_end=evidence.end,
-                    explanation="The request expresses relative urgency but does not establish a specific delivery date.",
-                    unanswered_decision="What exact calendar date should be used for the deadline?",
-                    relevance_reason="A specific delivery date is needed to plan the requested work.",
+                    explanation=(
+                        "The request expresses relative urgency but does not "
+                        "establish a specific delivery date."
+                    ),
+                    unanswered_decision=(
+                        "What exact calendar date should be used for the deadline?"
+                    ),
+                    relevance_reason=(
+                        "A specific delivery date is needed to plan the requested work."
+                    ),
                     evidence_validated=True,
                     requires_human_review=True,
                 )
                 findings.append(matching)
+
             relative_deadline_vague.append(VagueExpression(
                 phrase=evidence.quote,
                 related_finding_id=matching.finding_id,
@@ -248,12 +338,16 @@ class AnalysisService:
         missing_rules = detect_contextual_missing_decisions(request_text)
         question_overrides: dict[str, str] = {}
         existing_ids = {item.finding_id for item in findings}
+
         for missing_index, candidate in enumerate(missing_rules, start=1):
             finding_id = f"MISSING-{missing_index:03d}"
+
             while finding_id in existing_ids:
                 missing_index += 1
                 finding_id = f"MISSING-{missing_index:03d}"
+
             existing_ids.add(finding_id)
+
             findings.append(RequirementFinding(
                 finding_id=finding_id,
                 requirement_description=candidate.requirement_description,
@@ -268,6 +362,7 @@ class AnalysisService:
                 evidence_validated=True,
                 requires_human_review=True,
             ))
+
             question_overrides[finding_id] = candidate.client_question
 
         vague_expressions = [
@@ -279,38 +374,86 @@ class AnalysisService:
                 reason=item.reason,
             )
             for item in draft.vague_expressions
-            if any(f.finding_id == item.related_finding_id and f.status == FindingStatus.UNCLEAR for f in findings)
+            if any(
+                finding.finding_id == item.related_finding_id
+                and finding.status == FindingStatus.UNCLEAR
+                for finding in findings
+            )
         ]
-        existing_vague_spans = {(item.source_start, item.source_end) for item in vague_expressions}
+
+        existing_vague_spans = {
+            (item.source_start, item.source_end)
+            for item in vague_expressions
+        }
+
         vague_expressions.extend(
-            item for item in relative_deadline_vague
+            item
+            for item in relative_deadline_vague
             if (item.source_start, item.source_end) not in existing_vague_spans
         )
+
         questions = build_questions(findings, question_overrides)
         brief = build_brief(findings)
         checklist = build_checklist(findings)
+
         validate_generated_outputs(findings, brief, checklist, questions)
 
+        # Validate all finding evidence against the original request.
         quotes_checked = 0
+
         for finding in findings:
             if finding.status in (FindingStatus.CONFIRMED, FindingStatus.UNCLEAR):
                 validate_evidence_span(
-                    request_text, finding.evidence_quote, finding.source_start, finding.source_end
+                    request_text,
+                    finding.evidence_quote,
+                    finding.source_start,
+                    finding.source_end,
                 )
                 quotes_checked += 1
+
                 for citation in finding.additional_evidence:
                     validate_evidence_span(
-                        request_text, citation.quote, citation.source_start, citation.source_end
+                        request_text,
+                        citation.quote,
+                        citation.source_start,
+                        citation.source_end,
                     )
                     quotes_checked += 1
-            elif any(value is not None for value in (finding.evidence_quote, finding.source_start, finding.source_end)):
-                raise DraftValidationError("A Missing finding must not contain quotation evidence.")
 
-        missing_count = sum(item.status == FindingStatus.MISSING for item in findings)
+            elif any(
+                value is not None
+                for value in (
+                    finding.evidence_quote,
+                    finding.source_start,
+                    finding.source_end,
+                )
+            ):
+                raise DraftValidationError(
+                    "A Missing finding must not contain quotation evidence."
+                )
+
+        # Also validate relationship evidence so the frontend can safely highlight
+        # every quoted conflict or dependency in the original client request.
+        for relationship in relationships:
+            for citation in relationship.evidence:
+                validate_evidence_span(
+                    request_text,
+                    citation.quote,
+                    citation.source_start,
+                    citation.source_end,
+                )
+                quotes_checked += 1
+
+        missing_count = sum(
+            item.status == FindingStatus.MISSING
+            for item in findings
+        )
+
         return AnalysisResponse(
             analysis_id=str(uuid.uuid4()),
             original_request=request_text,
             findings=findings,
+            relationships=relationships,
             vague_expressions=vague_expressions,
             brief=brief,
             deliverables_checklist=checklist,
@@ -327,7 +470,8 @@ class AnalysisService:
                 semantic_correctness_note=(
                     "Exact quotation and source-position checks are deterministic. They confirm that "
                     "evidence exists at the stated location, not that the interpretation is semantically "
-                    "correct. Contextual omissions use a limited rule set. Human review remains required."
+                    "correct. Contextual omissions use a limited rule set. Explicit dependency and "
+                    "page-count conflict detection use conservative rules. Human review remains required."
                 ),
             ),
             requires_human_review=True,
