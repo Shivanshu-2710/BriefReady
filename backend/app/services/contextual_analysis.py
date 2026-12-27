@@ -1,3 +1,4 @@
+
 """Conservative, context-aware missing-decision and contradiction detection.
 
 This module deliberately uses small, explainable rules for common project profiles.
@@ -42,6 +43,15 @@ class RequirementConflict:
     relevance_reason: str
 
 
+@dataclass(frozen=True, slots=True)
+class RequirementDependency:
+    key: str
+    dependent: str
+    prerequisite: str
+    evidence: SourceEvidence
+    explanation: str
+
+
 _NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -62,6 +72,75 @@ _RELATIVE_DEADLINE_RE = re.compile(
     r"\b(?:ASAP|as soon as possible|quickly|soon|immediately|right away|at the earliest|shortly|urgently)\b",
     re.IGNORECASE,
 )
+
+# These patterns intentionally require explicit dependency language.
+# They do not infer dependencies from two features merely appearing together.
+_DEPENDENCY_PATTERNS = (
+    # "X depends on Y" / "X relies on Y".
+    re.compile(
+        r"(?P<dependent>[^,;.!?\n]{2,100}?)\s+"
+        r"(?:depends on|is dependent on|relies on)\s+"
+        r"(?P<prerequisite>[^,;.!?\n]{2,120})",
+        re.IGNORECASE,
+    ),
+    # "X can only be completed after Y".
+    re.compile(
+        r"(?P<dependent>[^,;.!?\n]{2,100}?)\s+"
+        r"(?:can only be completed|can only work|can only launch|"
+        r"can only go live|must be completed|should be completed)\s+"
+        r"after\s+(?P<prerequisite>[^,;.!?\n]{2,120})",
+        re.IGNORECASE,
+    ),
+    # "Y must be ready before X".
+    re.compile(
+        r"(?P<prerequisite>[^,;.!?\n]{2,120}?)\s+"
+        r"must be\s+(?:ready|completed|available|finished|approved|delivered)\s+"
+        r"before\s+(?P<dependent>[^,;.!?\n]{2,100})",
+        re.IGNORECASE,
+    ),
+    # "X will start only after Y".
+    re.compile(
+        r"(?P<dependent>[^,;.!?\n]{2,100}?)\s+"
+        r"(?:will|should|must)\s+"
+        r"(?:start|begin|launch|go live|be delivered|be completed)\s+"
+        r"only after\s+(?P<prerequisite>[^,;.!?\n]{2,120})",
+        re.IGNORECASE,
+    ),
+    # "X must be tested before Y is launched".
+    # Capture the prerequisite subject and action separately.
+    re.compile(
+        r"(?P<prerequisite>[^,;.!?\n]{2,100}?)\s+"
+        r"(?:must|should|needs to|has to)\s+be\s+"
+        r"(?P<prerequisite_action>tested|verified|validated|approved|reviewed|signed\s+off)\s+"
+        r"before\s+"
+        r"(?:the\s+)?(?P<dependent>[^,;.!?\n]{2,80}?)\s+"
+        r"(?:is|will be|should be|must be)\s+"
+        r"(?P<milestone>launched|started|completed|delivered|released|"
+        r"deployed|published|approved|finished)",
+        re.IGNORECASE,
+    ),
+)
+
+_MILESTONE_LABELS = {
+    "launched": "launch",
+    "started": "start",
+    "completed": "completion",
+    "delivered": "delivery",
+    "released": "release",
+    "deployed": "deployment",
+    "published": "publication",
+    "approved": "approval",
+    "finished": "completion",
+}
+
+_PREREQUISITE_ACTION_LABELS = {
+    "tested": "testing",
+    "verified": "verification",
+    "validated": "validation",
+    "approved": "approval",
+    "reviewed": "review",
+    "signed off": "sign-off",
+}
 
 
 def _has(text: str, patterns: tuple[str, ...] | str) -> bool:
@@ -184,13 +263,13 @@ def detect_contextual_missing_decisions(request_text: str) -> list[MissingDecisi
                 r"\btarget(?:ing|s)?\s+\w+",
             )):
                 results.append(_candidate(
-                "landing_audience", RequirementCategory.CONTENT,
-                "The intended landing-page audience is not specified.",
-                "Who is the landing page intended to reach?",
-                "The audience for the landing page has not been identified.",
-                "Audience affects the message, examples and information hierarchy on the landing page.",
-                "Who is the main audience this landing page should speak to?",
-            ))
+                    "landing_audience", RequirementCategory.CONTENT,
+                    "The intended landing-page audience is not specified.",
+                    "Who is the landing page intended to reach?",
+                    "The audience for the landing page has not been identified.",
+                    "Audience affects the message, examples and information hierarchy on the landing page.",
+                    "Who is the main audience this landing page should speak to?",
+                ))
 
     if mobile_app and not _has(text, (r"\bandroid\b", r"\bios\b", r"\biphone\b", r"\bipad\b", r"\bcross[ -]?platform\b", r"\bboth\s+platforms\b", r"\bweb\s+and\s+mobile\b")):
         results.append(_candidate(
@@ -320,8 +399,6 @@ def detect_page_count_conflicts(request_text: str) -> list[RequirementConflict]:
         evidence = SourceEvidence(match.group(0), match.start(), match.end())
         by_value.setdefault(value, []).append(evidence)
 
-        # Resolve the nearest target in the current clause so a website page count
-        # is not compared with a separate brochure, microsite, or blog page count.
         clause_start = max(
             request_text.rfind(".", 0, match.start()),
             request_text.rfind("!", 0, match.start()),
@@ -346,7 +423,6 @@ def detect_page_count_conflicts(request_text: str) -> list[RequirementConflict]:
         (evidence for evidence_list in by_value.values() for evidence in evidence_list),
         key=lambda evidence: evidence.start,
     )
-    # "three or five pages" is an offered choice, not a contradiction.
     if len(all_evidence) == 2:
         between = request_text[all_evidence[0].end:all_evidence[1].start].casefold()
         if re.search(r"\bor\b|\beither\b|\balternatively\b", between):
@@ -364,3 +440,104 @@ def detect_page_count_conflicts(request_text: str) -> list[RequirementConflict]:
             relevance_reason="The conflicting page counts change the website deliverables and project estimate.",
         )
     ]
+
+
+def _strip_leading_article(value: str) -> str:
+    """Remove a leading article from a generated relationship label."""
+    return re.sub(r"^(?:the|a|an)\s+", "", value.strip(), flags=re.IGNORECASE)
+
+
+def detect_requirement_dependencies(request_text: str) -> list[RequirementDependency]:
+    """Detect explicitly stated dependencies and preserve their exact source spans.
+
+    A dependency is reported only when the client uses clear ordering or dependency
+    language. The detector does not infer a relationship from feature co-occurrence.
+    """
+    results: list[RequirementDependency] = []
+    seen: set[tuple[str, str, int, int]] = set()
+
+    for pattern_index, pattern in enumerate(_DEPENDENCY_PATTERNS):
+        for match in pattern.finditer(request_text):
+            dependent = " ".join(match.group("dependent").strip(" ,:").split())
+            prerequisite = " ".join(match.group("prerequisite").strip(" ,:").split())
+
+            prerequisite_action = match.groupdict().get("prerequisite_action")
+            if prerequisite_action:
+                action_label = _PREREQUISITE_ACTION_LABELS.get(
+                    prerequisite_action.casefold(),
+                    prerequisite_action.casefold(),
+                )
+                prerequisite = f"{_strip_leading_article(prerequisite)} {action_label}"
+
+            milestone = match.groupdict().get("milestone")
+            if milestone:
+                milestone_label = _MILESTONE_LABELS.get(milestone.casefold(), milestone.casefold())
+                dependent = f"{_strip_leading_article(dependent)} {milestone_label}"
+
+            # Simplify "the checkout flow being completed first" to
+            # "checkout flow completion".
+            if pattern_index == 0:
+                prerequisite = re.sub(
+                    r"\s+being\s+completed\s+first$",
+                    " completion",
+                    prerequisite,
+                    flags=re.IGNORECASE,
+                )
+                prerequisite = _strip_leading_article(prerequisite)
+
+            if not dependent or not prerequisite:
+                continue
+            if dependent.casefold() == prerequisite.casefold():
+                continue
+
+            raw_quote = match.group(0)
+            leading_trim = len(raw_quote) - len(raw_quote.lstrip())
+            quote = raw_quote.strip()
+            evidence_start = match.start() + leading_trim
+            evidence_end = evidence_start + len(quote)
+
+            evidence = SourceEvidence(
+                quote=quote,
+                start=evidence_start,
+                end=evidence_end,
+            )
+            identity = (
+                dependent.casefold(),
+                prerequisite.casefold(),
+                evidence.start,
+                evidence.end,
+            )
+            if identity in seen:
+                continue
+            seen.add(identity)
+
+            dependent_label = dependent[0].upper() + dependent[1:]
+            prerequisite_label = prerequisite[0].lower() + prerequisite[1:]
+
+            if pattern_index == 0:
+                explanation = (
+                    f"Complete the {prerequisite_label} before proceeding with "
+                    f"{dependent_label[0].lower() + dependent_label[1:]}."
+                )
+            elif prerequisite_action:
+                explanation = (
+                    f"Complete {prerequisite_label} before "
+                    f"{dependent_label[0].lower() + dependent_label[1:]}."
+                )
+            else:
+                explanation = (
+                    f"{dependent_label} depends on {prerequisite_label}. "
+                    "Complete the prerequisite before the dependent work or milestone proceeds."
+                )
+
+            results.append(
+                RequirementDependency(
+                    key=f"dependency_{len(results) + 1:03d}",
+                    dependent=dependent,
+                    prerequisite=prerequisite,
+                    evidence=evidence,
+                    explanation=explanation,
+                )
+            )
+
+    return sorted(results, key=lambda item: item.evidence.start)

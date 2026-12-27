@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import type {
   AnalysisResponse,
@@ -7,6 +6,7 @@ import type {
   FindingStatus,
   GeneratedBrief,
   RequirementFinding,
+  RequirementRelationship,
   VagueExpression,
 } from '../types/api';
 import {
@@ -61,15 +61,19 @@ function SourceText({
   original,
   findings,
   expressions,
+  relationships,
   selectedFindingId,
+  selectedRelationshipId,
 }: {
   original: string;
   findings: RequirementFinding[];
   expressions: VagueExpression[];
+  relationships: RequirementRelationship[];
   selectedFindingId: string | null;
+  selectedRelationshipId: string | null;
 }) {
   const segments = useMemo(() => {
-    const ranges = findings.flatMap((finding) => {
+    const findingRanges = findings.flatMap((finding) => {
       if (finding.status === 'MISSING') return [];
 
       const primary =
@@ -95,8 +99,25 @@ function SourceText({
         ...range,
         start: codePointToUtf16Offset(original, range.start),
         end: codePointToUtf16Offset(original, range.end),
+        relationshipId: null as string | null,
+        relationshipType: null as 'CONFLICT' | 'DEPENDENCY' | null,
       }));
-    }).filter((range) =>
+    });
+
+    const relationshipRanges = relationships.flatMap((relationship) =>
+      relationship.evidence.map((evidence) => ({
+        start: codePointToUtf16Offset(original, evidence.source_start),
+        end: codePointToUtf16Offset(original, evidence.source_end),
+        status: relationship.relationship_type === 'CONFLICT'
+          ? 'UNCLEAR' as FindingStatus
+          : 'CONFIRMED' as FindingStatus,
+        findingId: null as string | null,
+        relationshipId: relationship.relationship_id,
+        relationshipType: relationship.relationship_type,
+      }))
+    );
+
+    const ranges = [...findingRanges, ...relationshipRanges].filter((range) =>
       range.start >= 0 &&
       range.end > range.start &&
       range.end <= original.length
@@ -117,6 +138,9 @@ function SourceText({
         status: null as FindingStatus | null,
         isVague: false,
         isSelected: false,
+        isRelationship: false,
+        isSelectedRelationship: false,
+        relationshipType: null as 'CONFLICT' | 'DEPENDENCY' | null,
       }];
     }
 
@@ -157,22 +181,47 @@ function SourceText({
         (range) => range.findingId === selectedFindingId
       );
 
+      const selectedRelationship = covering.find(
+        (range) => range.relationshipId === selectedRelationshipId
+      );
+
+      const relationship = covering.find(
+        (range) => range.relationshipId !== null
+      );
+
       return {
         text: original.slice(start, end),
         status,
         isVague,
         isSelected,
+        isRelationship: Boolean(relationship),
+        isSelectedRelationship: Boolean(selectedRelationship),
+        relationshipType: relationship?.relationshipType ?? null,
       };
     });
-  }, [original, findings, expressions, selectedFindingId]);
+  }, [
+    original,
+    findings,
+    expressions,
+    relationships,
+    selectedFindingId,
+    selectedRelationshipId,
+  ]);
 
   return (
     <p className="source-text">
       {segments.map((segment, index) =>
-        segment.status || segment.isVague || segment.isSelected ? (
+        segment.status ||
+        segment.isVague ||
+        segment.isSelected ||
+        segment.isRelationship ? (
           <mark
             key={`${index}-${segment.status ?? 'vague'}`}
-            data-selected-evidence={segment.isSelected ? 'true' : undefined}
+            data-selected-evidence={
+              segment.isSelected || segment.isSelectedRelationship
+                ? 'true'
+                : undefined
+            }
             className={`source-highlight ${
               segment.status
                 ? `source-highlight-${segment.status.toLowerCase()}`
@@ -181,6 +230,14 @@ function SourceText({
               segment.isVague ? 'source-highlight-vague' : ''
             } ${
               segment.isSelected ? 'source-highlight-selected' : ''
+            } ${
+              segment.isRelationship
+                ? `source-highlight-relationship source-highlight-${segment.relationshipType?.toLowerCase()}`
+                : ''
+            } ${
+              segment.isSelectedRelationship
+                ? 'source-highlight-selected'
+                : ''
             }`}
           >
             {segment.text}
@@ -497,6 +554,266 @@ function FindingGroup({
   );
 }
 
+function RelationshipCard({
+  relationship,
+  onViewSource,
+  onViewFinding,
+}: {
+  relationship: RequirementRelationship;
+  onViewSource: (relationship: RequirementRelationship) => void;
+  onViewFinding: (findingId: string) => void;
+}) {
+  const isConflict = relationship.relationship_type === 'CONFLICT';
+  const isDependency = relationship.relationship_type === 'DEPENDENCY';
+
+  const relationshipHeading =
+    isDependency && relationship.evidence.length > 0
+      ? relationship.evidence[0].quote
+      : relationship.description;
+
+  return (
+    <article
+      className={`relationship-card ${
+        isConflict ? 'relationship-conflict' : 'relationship-dependency'
+      }`}
+      id={`relationship-${relationship.relationship_id}`}
+    >
+      <div className="relationship-card-top">
+        <span className="relationship-id">
+          {relationship.relationship_id}
+        </span>
+
+        <span aria-hidden="true" className="relationship-separator">
+          ·
+        </span>
+
+        <span
+          className={`relationship-type ${
+            isConflict
+              ? 'relationship-type-conflict'
+              : 'relationship-type-dependency'
+          }`}
+        >
+          {isConflict ? 'CONFLICT' : 'DEPENDENCY'}
+        </span>
+      </div>
+
+      <h4>{relationshipHeading}</h4>
+
+      <p className="relationship-explanation">
+        {isDependency
+          ? 'The dependent work should proceed only after its prerequisite is complete.'
+          : relationship.explanation}
+      </p>
+
+      {relationship.prerequisite && relationship.dependent && (
+        <div
+          className="dependency-flow"
+          style={{
+            display: 'flex',
+            alignItems: 'stretch',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div
+            className="dependency-node"
+            style={{
+              display: 'flex',
+              flex: '1 1 180px',
+              flexDirection: 'column',
+              gap: '8px',
+              minWidth: 0,
+            }}
+          >
+            <span>PREREQUISITE</span>
+            <strong>{relationship.prerequisite}</strong>
+          </div>
+
+          <span
+            className="dependency-arrow"
+            aria-hidden="true"
+            style={{
+              alignSelf: 'center',
+              flex: '0 0 auto',
+            }}
+          >
+            →
+          </span>
+
+          <div
+            className="dependency-node"
+            style={{
+              display: 'flex',
+              flex: '1 1 180px',
+              flexDirection: 'column',
+              gap: '8px',
+              minWidth: 0,
+            }}
+          >
+            <span>DEPENDS ON IT</span>
+            <strong>{relationship.dependent}</strong>
+          </div>
+        </div>
+      )}
+
+      {relationship.evidence.length > 0 && (
+        <div className="relationship-evidence">
+          <strong>Original source evidence</strong>
+
+          {relationship.evidence.map((evidence, index) => (
+            <blockquote
+              className="evidence-quote"
+              key={`${relationship.relationship_id}-evidence-${index}`}
+            >
+              <Icon name="quote" size={15} />
+              <span>“{evidence.quote}”</span>
+            </blockquote>
+          ))}
+
+          <button
+            type="button"
+            className="text-action"
+            onClick={() => onViewSource(relationship)}
+          >
+            View highlighted source <Icon name="arrow" size={13} />
+          </button>
+        </div>
+      )}
+
+      {relationship.clarification_question && (
+        <div className="relationship-question">
+          <strong>Clarification needed</strong>
+          <p>{relationship.clarification_question}</p>
+        </div>
+      )}
+
+      {relationship.related_finding_ids.length > 0 && (
+        <div className="relationship-findings">
+          <span>RELATED FINDINGS</span>
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '12px',
+              marginTop: '8px',
+            }}
+          >
+            {relationship.related_finding_ids.map((findingId) => (
+              <button
+                type="button"
+                className="text-action"
+                key={findingId}
+                onClick={() => onViewFinding(findingId)}
+              >
+                {findingId} <Icon name="arrow" size={12} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function RelationshipSection({
+  relationships,
+  onViewSource,
+  onViewFinding,
+}: {
+  relationships: RequirementRelationship[];
+  onViewSource: (relationship: RequirementRelationship) => void;
+  onViewFinding: (findingId: string) => void;
+}) {
+  const conflicts = relationships.filter(
+    (relationship) => relationship.relationship_type === 'CONFLICT'
+  );
+
+  const dependencies = relationships.filter(
+    (relationship) => relationship.relationship_type === 'DEPENDENCY'
+  );
+
+  return (
+    <section
+      className="relationships-section"
+      aria-labelledby="relationships-title"
+    >
+      <SectionHeading
+        eyebrow="02 / REQUIREMENT RELATIONSHIPS"
+        title="Conflicts & dependencies"
+        description="Requirements can contradict one another or depend on another task being completed first. Review the source evidence behind each relationship."
+      />
+
+      {relationships.length === 0 ? (
+        <div className="empty-inline">
+          No explicit conflicts or dependencies were detected in this request.
+          This does not guarantee that every requirement is compatible.
+        </div>
+      ) : (
+        <div className="relationships-content">
+          {conflicts.length > 0 && (
+            <div className="relationship-group">
+              <div className="relationship-group-heading">
+                <div>
+                  <h3>Conflicting requirements</h3>
+                  <p>
+                    These requirements may not be achievable together as stated.
+                    The client may need to clarify the intended scope.
+                  </p>
+                </div>
+                <span className="relationship-count">
+                  {conflicts.length.toString().padStart(2, '0')}
+                </span>
+              </div>
+
+              <div className="relationships-grid">
+                {conflicts.map((relationship) => (
+                  <RelationshipCard
+                    key={relationship.relationship_id}
+                    relationship={relationship}
+                    onViewSource={onViewSource}
+                    onViewFinding={onViewFinding}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {dependencies.length > 0 && (
+            <div className="relationship-group">
+              <div className="relationship-group-heading">
+                <div>
+                  <h3>Requirement dependencies</h3>
+                  <p>
+                    These statements establish an order: one requirement
+                    depends on another being ready or completed first.
+                  </p>
+                </div>
+                <span className="relationship-count">
+                  {dependencies.length.toString().padStart(2, '0')}
+                </span>
+              </div>
+
+              <div className="relationships-grid">
+                {dependencies.map((relationship) => (
+                  <RelationshipCard
+                    key={relationship.relationship_id}
+                    relationship={relationship}
+                    onViewSource={onViewSource}
+                    onViewFinding={onViewFinding}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function BriefSectionEditor({
   sectionKey,
   section,
@@ -743,6 +1060,7 @@ export default function Results({
 }: ResultsProps) {
   const [editingBrief, setEditingBrief] = useState(false);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
+  const [selectedRelationshipId, setSelectedRelationshipId] = useState<string | null>(null);
 
   const [corrections, setCorrections] = useState<
     Record<string, FindingCorrection>
@@ -761,7 +1079,7 @@ export default function Results({
   );
 
   useEffect(() => {
-    if (!selectedFindingId) return;
+    if (!selectedFindingId && !selectedRelationshipId) return;
 
     const target =
       document.querySelector(
@@ -772,14 +1090,16 @@ export default function Results({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [selectedFindingId]);
+  }, [selectedFindingId, selectedRelationshipId]);
+
   useEffect(() => {
-  setCorrections({});
-  setSelectedFindingId(null);
-  setEditedItems(new Set());
-  setEditedNotes(new Set());
-  setEditingBrief(false);
-}, [analysis.analysis_id]);
+    setCorrections({});
+    setSelectedFindingId(null);
+    setSelectedRelationshipId(null);
+    setEditedItems(new Set());
+    setEditedNotes(new Set());
+    setEditingBrief(false);
+  }, [analysis.analysis_id]);
 
   const correctedFindings = analysis.findings.map((finding) => {
     const correction = corrections[finding.finding_id];
@@ -898,7 +1218,6 @@ export default function Results({
       [finding.finding_id]: correction,
     }));
 
-    // Update any matching brief items without modifying original AI evidence.
     const updatedBrief = { ...brief };
 
     BRIEF_SECTIONS.forEach((key) => {
@@ -932,7 +1251,13 @@ export default function Results({
   }
 
   function viewSource(finding: RequirementFinding) {
+    setSelectedRelationshipId(null);
     setSelectedFindingId(finding.finding_id);
+  }
+
+  function viewRelationship(relationship: RequirementRelationship) {
+    setSelectedFindingId(null);
+    setSelectedRelationshipId(relationship.relationship_id);
   }
 
   function viewFinding(findingId: string) {
@@ -1049,11 +1374,20 @@ export default function Results({
           </div>
         )}
 
+        {selectedRelationshipId && (
+          <div className="selected-source-notice" role="status">
+            <strong>{selectedRelationshipId} selected:</strong>{' '}
+            The source evidence for this conflict or dependency is highlighted below.
+          </div>
+        )}
+
         <SourceText
           original={analysis.original_request}
           findings={analysis.findings}
           expressions={analysis.vague_expressions}
+          relationships={analysis.relationships ?? []}
           selectedFindingId={selectedFindingId}
+          selectedRelationshipId={selectedRelationshipId}
         />
 
         <div className="source-legend">
@@ -1114,6 +1448,12 @@ export default function Results({
           />
         </div>
       </section>
+
+      <RelationshipSection
+        relationships={analysis.relationships ?? []}
+        onViewSource={viewRelationship}
+        onViewFinding={viewFinding}
+      />
 
       <section className="vague-panel" aria-labelledby="vague-title">
         <div className="vague-panel-head">
@@ -1299,8 +1639,10 @@ export default function Results({
             <div>
               <strong>No confirmed deliverables identified.</strong>
               <p>
-                There are currently no eligible confirmed deliverables.
-                Review your findings and corrections before defining scope.
+                This request names features and task dependencies, but does
+                not explicitly identify a concrete deliverable to check off.
+                Features are preserved in the brief; they are not
+                automatically converted into deliverables.
               </p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+
 import type { AnalysisRequest, AnalysisResponse, ApiErrorPayload } from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -62,7 +63,7 @@ function isAnalysisResponse(value: unknown): value is AnalysisResponse {
   if (!isRecord(value)) return false;
   const original = value.original_request;
   if (typeof value.analysis_id !== 'string' || typeof original !== 'string') return false;
-  if (!Array.isArray(value.findings) || !Array.isArray(value.vague_expressions)) return false;
+  if (!Array.isArray(value.findings) || !Array.isArray(value.relationships) || !Array.isArray(value.vague_expressions)) return false;
   if (!isRecord(value.brief) || !Array.isArray(value.deliverables_checklist) || !Array.isArray(value.clarification_questions)) return false;
   if (!isRecord(value.evidence_validation) || typeof value.requires_human_review !== 'boolean' || typeof value.disclaimer !== 'string') return false;
 
@@ -112,6 +113,58 @@ function isAnalysisResponse(value: unknown): value is AnalysisResponse {
       if (finding.status === 'UNCLEAR' && (typeof finding.unanswered_decision !== 'string' || !finding.unanswered_decision.trim())) return false;
     }
     findingsById.set(finding.finding_id, finding);
+  }
+
+  // Validate relationships and count their evidence quotations too.
+  // The backend includes these quotations in evidence_validation.quotations_checked.
+  const relationshipIds = new Set<string>();
+
+  for (const rawRelationship of value.relationships) {
+    if (!isRecord(rawRelationship)) return false;
+    const relationship = rawRelationship;
+
+    if (typeof relationship.relationship_id !== 'string' || !relationship.relationship_id.trim()) return false;
+    if (relationshipIds.has(relationship.relationship_id)) return false;
+    relationshipIds.add(relationship.relationship_id);
+
+    if (!['CONFLICT', 'DEPENDENCY'].includes(String(relationship.relationship_type))) return false;
+    if (typeof relationship.description !== 'string' || !relationship.description.trim()) return false;
+    if (typeof relationship.explanation !== 'string' || !relationship.explanation.trim()) return false;
+    if (!Array.isArray(relationship.evidence) || relationship.evidence.length === 0) return false;
+    if (!Array.isArray(relationship.related_finding_ids)) return false;
+
+    if (relationship.prerequisite !== null && typeof relationship.prerequisite !== 'string') return false;
+    if (relationship.dependent !== null && typeof relationship.dependent !== 'string') return false;
+    if (relationship.clarification_question !== null && typeof relationship.clarification_question !== 'string') return false;
+
+    if (
+      relationship.relationship_type === 'DEPENDENCY' &&
+      (
+        typeof relationship.prerequisite !== 'string' ||
+        !relationship.prerequisite.trim() ||
+        typeof relationship.dependent !== 'string' ||
+        !relationship.dependent.trim()
+      )
+    ) return false;
+
+    for (const findingId of relationship.related_finding_ids) {
+      if (typeof findingId !== 'string' || !findingsById.has(findingId)) return false;
+    }
+
+    for (const rawEvidence of relationship.evidence) {
+      if (!isRecord(rawEvidence)) return false;
+      if (typeof rawEvidence.quote !== 'string' || !rawEvidence.quote) return false;
+      if (typeof rawEvidence.source_start !== 'number' || !Number.isInteger(rawEvidence.source_start)) return false;
+      if (typeof rawEvidence.source_end !== 'number' || !Number.isInteger(rawEvidence.source_end)) return false;
+
+      const start = rawEvidence.source_start;
+      const end = rawEvidence.source_end;
+
+      if (start < 0 || end <= start || end > sourceCharacters.length) return false;
+      if (sourceCharacters.slice(start, end).join('') !== rawEvidence.quote) return false;
+
+      observedQuotationCount += 1;
+    }
   }
 
   for (const rawExpression of value.vague_expressions) {

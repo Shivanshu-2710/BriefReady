@@ -422,3 +422,307 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
   font-weight: 900;
   letter-spacing: 0.04em;
 }
+/* =========================================
+   ROUND 3 — IMPROVEMENT 3
+   CONTRADICTIONS & DEPENDENCIES
+========================================= */
+
+.relationships-panel {
+  margin-top: 55px;
+}
+
+.relationships-panel > .eyebrow {
+  color: #A72D72;
+}
+
+.relationships-panel h3 {
+  margin: 0;
+  font-size: 31px;
+  letter-spacing: -.06em;
+}
+
+.relationships-panel > p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.relationships-list {
+  display: grid;
+  gap: 13px;
+  margin-top: 20px;
+}
+
+.relationship-card {
+  min-width: 0;
+  padding: 19px;
+  border: 2px solid var(--ink);
+  background: #FFFDF7;
+  box-shadow: 4px 4px 0 rgba(23, 18, 31, .15);
+}
+
+.relationship-conflict {
+  border-left: 6px solid var(--magenta);
+}
+
+.relationship-dependency {
+  border-left: 6px solid #168E90;
+}
+
+.relationship-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.relationship-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1.5px solid var(--ink);
+  font: 9px var(--mono);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.relationship-type-conflict {
+  background: rgba(240, 74, 166, .2);
+}
+
+.relationship-type-dependency {
+  background: rgba(68, 229, 233, .35);
+}
+
+.relationship-card h4 {
+  margin: 10px 0 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+}
+
+.relationship-description {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0 0 10px;
+}
+
+.relationship-explanation {
+  padding: 11px 12px;
+  margin-top: 12px;
+  border: 1px dashed rgba(23, 18, 31, .35);
+  background: var(--paper);
+  color: #5B5360;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.relationship-explanation strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font: 9px var(--mono);
+  text-transform: uppercase;
+}
+
+.relationship-evidence {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.relationship-evidence blockquote {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--magenta);
+  background: #FCE8F2;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.relationship-dependency .relationship-evidence blockquote {
+  border-left-color: #168E90;
+  background: #E8F8F5;
+}
+
+.relationship-question {
+  margin-top: 13px;
+  padding: 12px;
+  border: 1.5px solid var(--ink);
+  background: var(--yellow);
+}
+
+.relationship-question strong {
+  display: block;
+  margin-bottom: 6px;
+  font: 9px var(--mono);
+  text-transform: uppercase;
+}
+
+.relationship-question p {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.relationship-empty {
+  padding: 18px;
+  border: 1.5px dashed var(--ink);
+  background: var(--paper-deep);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+  .relationships-panel {
+    margin-top: 40px;
+  }
+
+  .relationship-card {
+    padding: 14px;
+    box-shadow: 3px 3px 0 rgba(23, 18, 31, .15);
+  }
+
+  .relationship-card h4 {
+    font-size: 13px;
+  }
+
+  .relationship-card-header {
+    align-items: flex-start;
+  }
+}
+/* Relationship ID and type spacing */
+.relationship-card-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.relationship-id {
+  font: 9px var(--mono);
+  color: var(--muted);
+  letter-spacing: .06em;
+}
+
+.relationship-separator {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.relationship-card-top .relationship-type {
+  margin: 0;
+}
+
+/* Fix shared variables used by the correction editor */
+:root {
+  --pink: var(--magenta);
+  --sans: 'Space Grotesk', 'Arial', sans-serif;
+}
+
+/* Round 3 Improvement 3: dependency layout spacing */
+.dependency-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-top: 15px;
+}
+
+.dependency-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+
+.dependency-node > span {
+  display: block;
+  font: 8px var(--mono);
+  font-weight: 700;
+  letter-spacing: .07em;
+  color: var(--muted);
+}
+
+.dependency-node strong {
+  display: block;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dependency-arrow {
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  font-weight: 700;
+  color: #168E90;
+}
+
+.relationship-findings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.relationship-findings > span {
+  font: 8px var(--mono);
+  font-weight: 700;
+  letter-spacing: .07em;
+  color: var(--muted);
+}
+
+.relationship-findings > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.relationship-findings .text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  font-size: 9px;
+  text-decoration: none;
+}
+
+.relationship-findings .text-action:hover {
+  background: var(--cyan);
+}
+
+@media (max-width: 600px) {
+  .dependency-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .dependency-arrow {
+    transform: rotate(90deg);
+    font-size: 18px;
+  }
+
+  .dependency-node {
+    padding: 11px;
+  }
+}
