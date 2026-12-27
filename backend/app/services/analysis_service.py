@@ -162,19 +162,61 @@ class AnalysisService:
         }
 
         if conflict_spans:
-            # A conflicting page count must not remain represented as a separate confirmed
-            # fact. The composite Unclear finding retains every conflicting source phrase.
+            # Remove individual findings that represent one side of a page-count
+            # contradiction. The composite conflict below represents the decision
+            # as a whole and should generate only one clarification question.
+            page_reference_pattern = re.compile(
+                r"\bpages?\b|\bpage\s+count\b",
+                re.IGNORECASE,
+            )
+
+            def is_duplicate_page_count_finding(
+                finding: RequirementFinding,
+            ) -> bool:
+                if finding.status != FindingStatus.UNCLEAR:
+                    return False
+
+                if finding.category != RequirementCategory.DELIVERABLES:
+                    return False
+
+                if finding.source_start is None or finding.source_end is None:
+                    return False
+
+                overlaps_conflict = any(
+                    finding.source_start < conflict_end
+                    and finding.source_end > conflict_start
+                    for conflict_start, conflict_end in conflict_spans
+                )
+
+                if not overlaps_conflict:
+                    return False
+
+                finding_text = " ".join([
+                    finding.requirement_description,
+                    finding.evidence_quote or "",
+                ])
+
+                return bool(page_reference_pattern.search(finding_text))
+
+            # A conflicting page count must not remain represented as separate
+            # confirmed or unclear facts. The composite Unclear finding retains
+            # every conflicting source phrase.
             findings = [
-                finding for finding in findings
+                finding
+                for finding in findings
                 if not (
-                    finding.category == RequirementCategory.DELIVERABLES
-                    and finding.source_start is not None
-                    and finding.source_end is not None
-                    and any(
-                        finding.source_start < conflict_end
-                        and finding.source_end > conflict_start
-                        for conflict_start, conflict_end in conflict_spans
+                    (
+                        finding.category == RequirementCategory.DELIVERABLES
+                        and finding.status == FindingStatus.CONFIRMED
+                        and finding.source_start is not None
+                        and finding.source_end is not None
+                        and any(
+                            finding.source_start < conflict_end
+                            and finding.source_end > conflict_start
+                            for conflict_start, conflict_end in conflict_spans
+                        )
                     )
+                    or is_duplicate_page_count_finding(finding)
                 )
             ]
 
